@@ -30,6 +30,7 @@ type ippSink struct {
 	httpURL    string // http(s)://…, dorthin geht der POST
 	media      string
 	scaling    string
+	sides      string // "" = Vorgabe des Druckers
 	accept     string // "" = was der Drucker meldet, sonst nur dieses Format
 	client     *http.Client
 
@@ -62,7 +63,7 @@ const (
 )
 
 func newIPPSink(cfg config.DeviceConfig) *ippSink {
-	s := &ippSink{printerURI: cfg.URI, media: cfg.Media, scaling: cfg.PrintScaling, accept: cfg.Accept}
+	s := &ippSink{printerURI: cfg.URI, media: cfg.Media, scaling: cfg.PrintScaling, sides: cfg.Sides, accept: cfg.Accept}
 	if u, err := url.Parse(cfg.URI); err == nil {
 		h := *u
 		h.Scheme = "http"
@@ -98,7 +99,8 @@ func (s *ippSink) Check(ctx context.Context) error {
 	}
 	req := s.newRequest(ippOpGetPrinterAttributes)
 	req.attr(ippTagKeyword, "requested-attributes",
-		"document-format-supported", "printer-state", "printer-state-reasons", "printer-is-accepting-jobs")
+		"document-format-supported", "printer-state", "printer-state-reasons", "printer-is-accepting-jobs",
+		"sides-supported")
 	req.end()
 	res, err := s.do(ctx, req.Bytes())
 	if err != nil {
@@ -140,7 +142,34 @@ func (s *ippSink) Check(ctx context.Context) error {
 		}
 		return errors.New("Drucker meldet weder PDF noch Rohdaten als Format")
 	}
+	// Doppelseitig ist Konfiguration: Wer es einstellt, soll erfahren, wenn
+	// der Drucker es nicht kann, statt still einseitige Blätter zu bekommen.
+	// Meldet der Drucker gar nichts zu sides, wird nichts angenommen.
+	if sides := res.strings("sides-supported"); s.sides != "" && len(sides) > 0 && !containsFold(sides, s.sides) {
+		return errors.New("Drucker kann nicht " + sidesText(s.sides) + " drucken (er kann: " + strings.Join(sides, ", ") + ")")
+	}
 	return nil
+}
+
+func containsFold(list []string, want string) bool {
+	for _, v := range list {
+		if strings.EqualFold(v, want) {
+			return true
+		}
+	}
+	return false
+}
+
+func sidesText(v string) string {
+	switch v {
+	case "one-sided":
+		return "einseitig"
+	case "two-sided-long-edge":
+		return "doppelseitig (lange Kante)"
+	case "two-sided-short-edge":
+		return "doppelseitig (kurze Kante)"
+	}
+	return v
 }
 
 func (s *ippSink) Write(ctx context.Context, job Job) error {
@@ -152,14 +181,17 @@ func (s *ippSink) Write(ctx context.Context, job Job) error {
 	req.attr(ippTagNameWoL, "requesting-user-name", "erpnext-hardware-bridge")
 	req.attr(ippTagNameWoL, "job-name", job.Title)
 	req.attr(ippTagMime, "document-format", mime)
-	// Papier und Skalierung nur für Dokumente; Rohdaten bestimmen ihr Etikett selbst.
-	if job.Format == "pdf" && (s.media != "" || s.scaling != "") {
+	// Papier, Skalierung und Seiten nur für Dokumente; Rohdaten bestimmen ihr Etikett selbst.
+	if job.Format == "pdf" && (s.media != "" || s.scaling != "" || s.sides != "") {
 		req.group(ippTagJob)
 		if s.media != "" {
 			req.attr(ippTagKeyword, "media", s.media)
 		}
 		if s.scaling != "" {
 			req.attr(ippTagKeyword, "print-scaling", s.scaling)
+		}
+		if s.sides != "" {
+			req.attr(ippTagKeyword, "sides", s.sides)
 		}
 	}
 	req.end()

@@ -69,6 +69,12 @@ type DeviceConfig struct {
 	// Leer = Vorgabe des Druckers.
 	Media        string `yaml:"media,omitempty" json:"media,omitempty"`
 	PrintScaling string `yaml:"print_scaling,omitempty" json:"print_scaling,omitempty"`
+	// Sides: einseitig oder doppelseitig drucken (one-sided,
+	// two-sided-long-edge, two-sided-short-edge), nur für PDF. Geht bei ipp
+	// als Auftragsattribut sides mit, bei system/pdf als -o sides=…. Leer =
+	// Vorgabe des Druckers. Gilt je Gerät; für beides vom selben Drucker
+	// zwei Geräte mit derselben Adresse anlegen.
+	Sides string `yaml:"sides,omitempty" json:"sides,omitempty"`
 	// Accept beschränkt einen ipp-Drucker auf ein Format ("pdf", "zpl" oder
 	// "escpos"). Ein CUPS-Server meldet für jede Warteschlange beides, auch wenn
 	// dahinter ein Bürodrucker steht, der mit Rohdaten nichts anfangen kann.
@@ -332,6 +338,7 @@ func (c *Config) Validate() error {
 					errs = append(errs, fmt.Errorf("%s: PDF über einen Windows-Drucker geht nicht, nur roh (zpl oder escpos); für PDF den Drucker per ipp ansprechen", where))
 				}
 				errs = append(errs, checkPrintScaling(where, d.PrintScaling)...)
+				errs = append(errs, checkSides(where, d.Sides)...)
 			case "ipp":
 				u, err := url.Parse(d.URI)
 				if err != nil || u.Host == "" || (u.Scheme != "ipp" && u.Scheme != "ipps") {
@@ -341,6 +348,7 @@ func (c *Config) Validate() error {
 					errs = append(errs, fmt.Errorf("%s: accept %q unbekannt (pdf, zpl, escpos oder leer)", where, d.Accept))
 				}
 				errs = append(errs, checkPrintScaling(where, d.PrintScaling)...)
+				errs = append(errs, checkSides(where, d.Sides)...)
 			}
 		}
 		if d.Kind == "terminal" && d.Driver == "ws_forward" {
@@ -642,4 +650,12 @@ func checkPrintScaling(where, v string) []error {
 		return nil
 	}
 	return []error{fmt.Errorf("%s: print_scaling %q unbekannt (auto, auto-fit, fill, fit, none)", where, v)}
+}
+
+func checkSides(where, v string) []error {
+	switch v {
+	case "", "one-sided", "two-sided-long-edge", "two-sided-short-edge":
+		return nil
+	}
+	return []error{fmt.Errorf("%s: sides %q unbekannt (one-sided, two-sided-long-edge, two-sided-short-edge)", where, v)}
 }

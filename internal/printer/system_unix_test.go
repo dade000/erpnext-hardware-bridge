@@ -44,7 +44,7 @@ func TestSystemRawBleibtRoh(t *testing.T) {
 
 func TestSystemPDFDurchDenTreiber(t *testing.T) {
 	argsFile, dataFile := fakeLP(t)
-	s := newSystemSink(config.DeviceConfig{Queue: "OKI", Accept: "pdf", Media: "A4", PrintScaling: "fit"})
+	s := newSystemSink(config.DeviceConfig{Queue: "OKI", Accept: "pdf", Media: "A4", PrintScaling: "fit", Sides: "two-sided-long-edge"})
 	if got := s.Formats(); len(got) != 1 || got[0] != "pdf" {
 		t.Fatalf("Formate %v, erwartet pdf", got)
 	}
@@ -55,7 +55,7 @@ func TestSystemPDFDurchDenTreiber(t *testing.T) {
 	if strings.Contains(args, "raw") {
 		t.Fatalf("PDF darf nicht roh gehen: %q", args)
 	}
-	if args != "-d\nOKI\n-t\nRechnung\n-o\nmedia=A4\n-o\nprint-scaling=fit\n" {
+	if args != "-d\nOKI\n-t\nRechnung\n-o\nmedia=A4\n-o\nprint-scaling=fit\n-o\nsides=two-sided-long-edge\n" {
 		t.Fatalf("lp-Argumente %q", args)
 	}
 	if got := readAll(t, dataFile); got != "%PDF-1.4" {

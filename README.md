@@ -115,6 +115,7 @@ devices:
     default: true                 # Standarddrucker dieses Arbeitsplatzes
     # media: iso_a4_210x297mm     # optional
     # print_scaling: fit          # optional
+    # sides: two-sided-long-edge  # optional, doppelseitig (nur PDF)
   - id: terminal
     kind: terminal
     driver: ws_forward            # Zahlungsterminal (Worldline, SIXml)

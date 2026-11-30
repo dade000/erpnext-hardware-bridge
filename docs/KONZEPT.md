@@ -681,8 +681,13 @@ Format an und gilt als nicht nutzbar. Umgewandelt wird nichts.
 
 Ein CUPS-Server meldet für jede Warteschlange PDF und Rohdaten, egal was
 dahinter steht. `accept: pdf|zpl` legt deshalb fest, wofür ein Drucker
-taugt. `media` und `print_scaling` gehen bei PDF als Auftragsattribute mit,
-wenn gesetzt. `insecure_tls` schaltet die Zertifikatsprüfung je Drucker ab
+taugt. `media`, `print_scaling` und `sides` gehen bei PDF als
+Auftragsattribute mit, wenn gesetzt. `sides` (one-sided,
+two-sided-long-edge, two-sided-short-edge) ist Duplex; meldet der Drucker in
+`sides-supported` den eingestellten Wert nicht, gilt er als nicht nutzbar,
+damit niemand still einseitige Blätter bekommt. Die Einstellung hängt am
+Gerät; einseitig und doppelseitig vom selben Drucker sind zwei Geräte mit
+derselben Adresse. `insecure_tls` schaltet die Zertifikatsprüfung je Drucker ab
 (Drucker haben meist selbstsignierte Zertifikate). Anmeldung am Drucker
 (HTTP-Auth) ist nicht eingebaut.
 
@@ -831,8 +836,8 @@ Bürodrucker bedienen, die selbst kein PDF verstehen.
 `system` mit `accept: pdf` (nur Linux/macOS) schickt ein PDF **ohne**
 `-o raw` an die Warteschlange (`lp -d <queue> -t <titel>`). CUPS wandelt es
 mit Filtern und Treiber der Warteschlange um, wie bei einem Druck aus jedem
-anderen Programm. `media` und `print_scaling` gehen als `-o media=…` bzw.
-`-o print-scaling=…` mit. Rohdaten (ZPL, ESC/POS) laufen wie bisher mit
+anderen Programm. `media`, `print_scaling` und `sides` gehen als `-o media=…`,
+`-o print-scaling=…` bzw. `-o sides=…` mit. Rohdaten (ZPL, ESC/POS) laufen wie bisher mit
 `-o raw`. Ein Drucker hat weiter genau eine Verwendung; ZPL an einen
 PDF-Drucker lehnt die Bridge ab.
 

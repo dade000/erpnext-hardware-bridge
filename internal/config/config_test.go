@@ -78,7 +78,7 @@ func TestValidatePrinters(t *testing.T) {
 		{ID: "netz", Kind: "printer", Driver: "raw_tcp", Address: "192.168.1.60:9100"},
 		{ID: "usb", Kind: "printer", Driver: "raw_file", Port: PortSpec{Path: "/dev/usb/lp0"}},
 		{ID: "os", Kind: "printer", Driver: "system", Queue: "Zebra_ZD421"},
-		{ID: "buero", Kind: "printer", Driver: "ipp", URI: "ipps://drucker.lan/ipp/print", PrintScaling: "fit", Default: true},
+		{ID: "buero", Kind: "printer", Driver: "ipp", URI: "ipps://drucker.lan/ipp/print", PrintScaling: "fit", Sides: "two-sided-long-edge", Default: true},
 	}}
 	if err := good.Validate(); err != nil {
 		t.Fatalf("gültige Drucker abgelehnt: %v", err)
@@ -90,12 +90,13 @@ func TestValidatePrinters(t *testing.T) {
 		{ID: "d", Kind: "printer", Driver: "system", Queue: "  "},
 		{ID: "e", Kind: "printer", Driver: "ipp", URI: "https://drucker.lan/ipp/print"},
 		{ID: "f", Kind: "printer", Driver: "ipp", URI: "ipp://drucker.lan/ipp/print", PrintScaling: "klein"},
+		{ID: "g", Kind: "printer", Driver: "ipp", URI: "ipp://drucker.lan/ipp/print", Sides: "duplex"},
 	}}
 	err := bad.Validate()
 	if err == nil {
 		t.Fatal("erwartet Fehler")
 	}
-	for _, want := range []string{"nicht host:port", "keinen gültigen Port", "port.path fehlt", "queue fehlt", "keine ipp://", "print_scaling"} {
+	for _, want := range []string{"nicht host:port", "keinen gültigen Port", "port.path fehlt", "queue fehlt", "keine ipp://", "print_scaling", `sides "duplex"`} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("Fehler %q fehlt in:\n%v", want, err)
 		}
@@ -137,6 +138,10 @@ func TestValidateSystemPDF(t *testing.T) {
 	c.Devices[0].PrintScaling = "klein"
 	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "print_scaling") {
 		t.Fatalf("erwartet Fehler zu print_scaling: %v", err)
+	}
+	c.Devices[0].PrintScaling, c.Devices[0].Sides = "fit", "duplex"
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "sides") {
+		t.Fatalf("erwartet Fehler zu sides: %v", err)
 	}
 }
 

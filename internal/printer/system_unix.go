@@ -21,10 +21,11 @@ type systemSink struct {
 	pdf          bool
 	media        string
 	printScaling string
+	sides        string
 }
 
 func newSystemSink(cfg config.DeviceConfig) Sink {
-	return &systemSink{queue: cfg.Queue, pdf: cfg.Accept == "pdf", media: cfg.Media, printScaling: cfg.PrintScaling}
+	return &systemSink{queue: cfg.Queue, pdf: cfg.Accept == "pdf", media: cfg.Media, printScaling: cfg.PrintScaling, sides: cfg.Sides}
 }
 
 func (s *systemSink) Formats() []string {
@@ -70,6 +71,9 @@ func (s *systemSink) args(job Job) []string {
 	}
 	if s.printScaling != "" {
 		args = append(args, "-o", "print-scaling="+s.printScaling)
+	}
+	if s.sides != "" {
+		args = append(args, "-o", "sides="+s.sides)
 	}
 	return args
 }

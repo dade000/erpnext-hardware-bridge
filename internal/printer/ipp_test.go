@@ -23,7 +23,8 @@ type fakeIPP struct {
 	formats   []string
 	state     int32 // 3 idle, 5 stopped
 	accepting bool
-	reject    uint16 // Statuscode für Print-Job, 0 = annehmen
+	sides     []string // sides-supported; leer = der Drucker sagt nichts dazu
+	reject    uint16   // Statuscode für Print-Job, 0 = annehmen
 	jobs      []fakeIPPJob
 }
 
@@ -32,6 +33,7 @@ type fakeIPPJob struct {
 	name    string
 	media   string
 	scaling string
+	sides   string
 	uri     string
 	doc     []byte
 }
@@ -75,6 +77,13 @@ func (f *fakeIPP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		writeAttr(&out, 0, ippTagBoolean, "printer-is-accepting-jobs", acc)
 		writeAttr(&out, 0, ippTagKeyword, "printer-state-reasons", []byte("media-empty"))
+		for i, s := range f.sides {
+			name := ""
+			if i == 0 {
+				name = "sides-supported"
+			}
+			writeAttr(&out, 0, ippTagKeyword, name, []byte(s))
+		}
 	case ippOpPrintJob:
 		if status == 0 {
 			first := func(n string) string {
@@ -85,7 +94,7 @@ func (f *fakeIPP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			f.jobs = append(f.jobs, fakeIPPJob{
 				format: first("document-format"), name: first("job-name"), media: first("media"),
-				scaling: first("print-scaling"), uri: first("printer-uri"), doc: append([]byte(nil), req.rest...),
+				scaling: first("print-scaling"), sides: first("sides"), uri: first("printer-uri"), doc: append([]byte(nil), req.rest...),
 			})
 			id := make([]byte, 4)
 			binary.BigEndian.PutUint32(id, uint32(len(f.jobs)))
@@ -163,7 +172,7 @@ func TestIPPReportsOnlyFormatsThePrinterNames(t *testing.T) {
 
 func TestIPPSendsThePDFUnchanged(t *testing.T) {
 	f, cfg := newFakeIPP(t, "application/pdf")
-	cfg.Media, cfg.PrintScaling = "iso_a6_105x148mm", "fit"
+	cfg.Media, cfg.PrintScaling, cfg.Sides = "iso_a6_105x148mm", "fit", "two-sided-long-edge"
 	sink := newIPPSink(cfg)
 	pdf := append([]byte("%PDF-1.4\n"), bytes.Repeat([]byte{0x00, 0x03, 0xff, '\n'}, 5000)...)
 
@@ -180,19 +189,62 @@ func TestIPPSendsThePDFUnchanged(t *testing.T) {
 	if job.format != "application/pdf" || job.name != "SAL-ORD-2026-01224" || job.uri != cfg.URI {
 		t.Fatalf("Auftrag %+v", job)
 	}
-	if job.media != "iso_a6_105x148mm" || job.scaling != "fit" {
-		t.Fatalf("Papier/Skalierung nicht übergeben: %+v", job)
+	if job.media != "iso_a6_105x148mm" || job.scaling != "fit" || job.sides != "two-sided-long-edge" {
+		t.Fatalf("Papier/Skalierung/Seiten nicht übergeben: %+v", job)
+	}
+}
+
+// Ohne Einstellung geht kein sides mit: der Drucker entscheidet selbst.
+func TestIPPJobWithoutSidesLeavesItToThePrinter(t *testing.T) {
+	f, cfg := newFakeIPP(t, "application/pdf")
+	sink := newIPPSink(cfg)
+	if err := sink.Write(context.Background(), Job{Title: "x", Format: "pdf", Data: []byte("%PDF")}); err != nil {
+		t.Fatal(err)
+	}
+	if job := f.jobs[0]; job.sides != "" {
+		t.Fatalf("sides %q mitgeschickt", job.sides)
+	}
+}
+
+// Doppelseitig eingestellt, Drucker kann es nicht: der Check sagt es, statt
+// dass stillschweigend einseitig gedruckt wird. Sagt der Drucker nichts zu
+// sides, wird nichts angenommen.
+func TestIPPCheckRejectsDuplexThePrinterLacks(t *testing.T) {
+	ctx := context.Background()
+	f, cfg := newFakeIPP(t, "application/pdf")
+	cfg.Sides = "two-sided-long-edge"
+
+	f.sides = []string{"one-sided"}
+	err := newIPPSink(cfg).Check(ctx)
+	if err == nil || !strings.Contains(err.Error(), "doppelseitig") || !strings.Contains(err.Error(), "one-sided") {
+		t.Fatalf("Drucker ohne Duplex: %v", err)
+	}
+
+	f.sides = []string{"one-sided", "two-sided-long-edge", "two-sided-short-edge"}
+	if err := newIPPSink(cfg).Check(ctx); err != nil {
+		t.Fatalf("Drucker mit Duplex: %v", err)
+	}
+
+	f.sides = nil
+	if err := newIPPSink(cfg).Check(ctx); err != nil {
+		t.Fatalf("Drucker ohne Angabe: %v", err)
+	}
+
+	f.sides = []string{"one-sided"}
+	cfg.Sides = ""
+	if err := newIPPSink(cfg).Check(ctx); err != nil {
+		t.Fatalf("ohne Einstellung: %v", err)
 	}
 }
 
 func TestIPPRawJobCarriesNoPaperOptions(t *testing.T) {
 	f, cfg := newFakeIPP(t, "application/vnd.cups-raw")
-	cfg.Media = "iso_a6_105x148mm"
+	cfg.Media, cfg.Sides = "iso_a6_105x148mm", "two-sided-long-edge"
 	sink := newIPPSink(cfg)
 	if err := sink.Write(context.Background(), Job{Title: "x", Format: "zpl", Data: []byte("^XA^XZ")}); err != nil {
 		t.Fatal(err)
 	}
-	if job := f.jobs[0]; job.format != "application/vnd.cups-raw" || job.media != "" || string(job.doc) != "^XA^XZ" {
+	if job := f.jobs[0]; job.format != "application/vnd.cups-raw" || job.media != "" || job.sides != "" || string(job.doc) != "^XA^XZ" {
 		t.Fatalf("Auftrag %+v", job)
 	}
 }
